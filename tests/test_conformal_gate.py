@@ -338,63 +338,74 @@ class BatchDecideTests(unittest.TestCase):
         path = os.path.join(self.tmp.name, name)
         with open(path, "w", encoding="utf-8") as fh:
             fh.write(text)
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = cli_main(["decide", "--gate", self.gate_path, "--input", path])
-        return code, out.getvalue()
+        return code, out.getvalue(), err.getvalue()
 
     def test_all_emit_exit_zero_jsonl(self):
-        code, out = self.batch("in.jsonl", '{"score": 0.99}\n{"score": 0.98}\n')
+        code, out, err = self.batch("in.jsonl", '{"score": 0.99}\n{"score": 0.98}\n')
         self.assertEqual(code, 0)
         decisions = [json.loads(line) for line in out.splitlines()]
         self.assertEqual([d["decision"] for d in decisions], ["emit", "emit"])
+        self.assertEqual(err, "decide: 2 records, 2 emit, 0 abstain\n")
 
     def test_any_abstain_exit_two(self):
-        code, out = self.batch("in.jsonl", '{"score": 0.99}\n{"score": 0.5}\n')
+        code, out, err = self.batch("in.jsonl", '{"score": 0.99}\n{"score": 0.5}\n')
         self.assertEqual(code, 2)
         decisions = [json.loads(line) for line in out.splitlines()]
         self.assertEqual([d["decision"] for d in decisions], ["emit", "abstain"])
+        self.assertEqual(err, "decide: 2 records, 1 emit, 1 abstain\n")
 
     def test_csv_input(self):
-        code, out = self.batch("in.csv", "score,correct\n0.99,\n0.5,\n")
+        code, out, err = self.batch("in.csv", "score,correct\n0.99,\n0.5,\n")
         self.assertEqual(code, 2)
         self.assertEqual(len(out.splitlines()), 2)
+        self.assertEqual(err, "decide: 2 records, 1 emit, 1 abstain\n")
 
     def test_input_error_exit_one_no_partial_stdout(self):
         # Second record is out of range: nothing may reach stdout.
-        code, out = self.batch("in.jsonl", '{"score": 0.99}\n{"score": 2.0}\n')
+        code, out, err = self.batch("in.jsonl", '{"score": 0.99}\n{"score": 2.0}\n')
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
+        self.assertTrue(err.startswith("error:"))
+        self.assertNotIn("decide:", err)
 
     def test_empty_input_exit_one(self):
-        code, out = self.batch("in.jsonl", "")
+        code, out, err = self.batch("in.jsonl", "")
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
+        self.assertTrue(err.startswith("error:"))
+        self.assertNotIn("decide:", err)
 
     def stdin_batch(self, text):
-        out = io.StringIO()
+        out, err = io.StringIO(), io.StringIO()
         with unittest.mock.patch.object(sys, "stdin", io.StringIO(text)):
-            with contextlib.redirect_stdout(out):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = cli_main(["decide", "--gate", self.gate_path, "--input", "-"])
-        return code, out.getvalue()
+        return code, out.getvalue(), err.getvalue()
 
     def test_stdin_jsonl_batch(self):
-        code, out = self.stdin_batch('{"score": 0.99}\n{"score": 0.5}\n')
+        code, out, err = self.stdin_batch('{"score": 0.99}\n{"score": 0.5}\n')
         self.assertEqual(code, 2)
         decisions = [json.loads(line) for line in out.splitlines()]
         self.assertEqual([d["decision"] for d in decisions], ["emit", "abstain"])
+        self.assertEqual(err, "decide: 2 records, 1 emit, 1 abstain\n")
 
     def test_stdin_csv_batch_sniffed(self):
-        code, out = self.stdin_batch("score,correct\n0.99,\n0.98,\n")
+        code, out, err = self.stdin_batch("score,correct\n0.99,\n0.98,\n")
         self.assertEqual(code, 0)
         self.assertEqual(len(out.splitlines()), 2)
+        self.assertEqual(err, "decide: 2 records, 2 emit, 0 abstain\n")
 
     def test_stdin_json_array_and_empty(self):
         with unittest.mock.patch.object(sys, "stdin", io.StringIO('[{"score": 0.9}]')):
             self.assertEqual(load_records("-"), [{"score": 0.9}])
-        code, out = self.stdin_batch("")
+        code, out, err = self.stdin_batch("")
         self.assertEqual(code, 1)
         self.assertEqual(out, "")
+        self.assertTrue(err.startswith("error:"))
+        self.assertNotIn("decide:", err)
 
 
 def skewed_label_records(n_a=950, n_b=50):

@@ -80,7 +80,8 @@ conformal-gate decide --gate gate.json --score 0.97      # exit 0 = emit
 conformal-gate decide --gate gate.json --score 0.62      # exit 2 = abstain
 conformal-gate decide --gate gate.json --input live.jsonl  # batch: one JSON
 # decision per line; exit 0 if all emit, 2 if any abstains, 1 on input
-# error (with nothing partial on stdout)
+# error (with nothing partial on stdout); stderr: total, emit, abstain counts
+# on success, e.g. decide: 120 records, 104 emit, 16 abstain
 judge-export | conformal-gate decide --gate gate.json --input -  # stdin,
 # JSONL/JSON/CSV sniffed; "-" works for every records input
 conformal-gate evaluate --gate gate.json --input heldout.jsonl \
@@ -202,7 +203,7 @@ and not firing, gate JSON round-trip (including pre-Mondrian
 `conformal-gate/1` gates), Mondrian per-label calibration fixing a
 deliberately under-covered label, alpha-sweep monotonicity and
 in-sample flagging, CSV loading in both modes with line-numbered
-malformed-row errors, batch decide + stdin piping, CLI exit codes,
+malformed-row errors, batch decide + stdin piping and stderr summaries, CLI exit codes,
 demo smoke test.
 CI runs Python 3.10-3.13 plus the demo.
 
