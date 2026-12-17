@@ -1287,12 +1287,12 @@ class GateValidationTests(unittest.TestCase):
             with self.subTest(field="quantiles", bad=bad):
                 with self.assertRaisesRegex(ValueError, "'calibration_top_prob_quantiles' entry 50.*\\[0, 1\\]"):
                     Gate.from_dict(data)
-        # Boundaries 0 and 1 load unchanged.
+        # Boundaries 0.5 (score-mode floor 1/len(labels)) and 1 load unchanged.
         data = self._valid()
-        data["calibration_top_prob_mean"] = 0
-        data["calibration_top_prob_quantiles"][0] = 0
+        data["calibration_top_prob_mean"] = 0.5
+        data["calibration_top_prob_quantiles"][0] = 0.5
         data["calibration_top_prob_quantiles"][-1] = 1
-        self.assertEqual(Gate.from_dict(data).calibration_top_prob_mean, 0)
+        self.assertEqual(Gate.from_dict(data).calibration_top_prob_mean, 0.5)
 
     def test_top_prob_quantiles_wrong_length_or_decreasing_rejected(self):
         # Written as 101 points, 0%..100%, non-decreasing; anything
@@ -1473,6 +1473,51 @@ class GateValidationTests(unittest.TestCase):
             [{"probs": {"A": 0.9, "B": 0.1}, "label": "A"}] * 20, class_conditional=True
         ).to_dict()
         self.assertEqual(Gate.from_dict(mondrian).to_dict(), mondrian)
+
+    def test_top_prob_quantiles_below_label_floor_rejected(self):
+        # Score mode (2 labels -> 0.5 floor): all 0.1 satisfies [0, 1] and
+        # mean-in-range yet is impossible from calibrate.
+        score_gate = self._valid()
+        score_gate["calibration_top_prob_quantiles"] = [0.1] * 101
+        score_gate["calibration_top_prob_mean"] = 0.1
+        with self.assertRaisesRegex(ValueError, "'calibration_top_prob_quantiles'"):
+            Gate.from_dict(score_gate)
+        code, out, err = self._cli(["inspect"], score_gate)
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "")
+        self.assertIn("'calibration_top_prob_quantiles'", err)
+
+        # Exact floor 0.5 (and within 1e-9 rounding tolerance) still loads.
+        score_floor = self._valid()
+        score_floor["calibration_top_prob_quantiles"][0] = 0.5 - 5e-10
+        score_floor["calibration_top_prob_mean"] = 0.5
+        self.assertEqual(Gate.from_dict(score_floor).calibration_top_prob_mean, 0.5)
+
+        # 3-label probs mode across formats /1, /2 (Mondrian), and /3 (weighted):
+        # floor is 1/3, so 0.2 fails while genuine uniform probs (1/3) load.
+        probs_records = [
+            {"probs": {"A": 1 / 3, "B": 1 / 3, "C": 1 / 3}, "label": lbl}
+            for lbl in ("A", "B", "C")
+            for _ in range(10)
+        ]
+        weighted_records = [
+            {**rec, "weight": 1.0} for rec in probs_records
+        ]
+        gates = (
+            calibrate(probs_records, alpha=0.2).to_dict(),
+            calibrate(probs_records, alpha=0.5, class_conditional=True).to_dict(),
+            calibrate(weighted_records, alpha=0.2, weighted=True).to_dict(),
+        )
+        for gate_dict in gates:
+            with self.subTest(format=gate_dict["format"]):
+                self.assertEqual(Gate.from_dict(gate_dict).to_dict(), gate_dict)
+                bad = json.loads(json.dumps(gate_dict))
+                bad["calibration_top_prob_quantiles"] = [0.2] * 101
+                bad["calibration_top_prob_mean"] = 0.2
+                with self.assertRaisesRegex(
+                    ValueError, "'calibration_top_prob_quantiles'"
+                ):
+                    Gate.from_dict(bad)
         weighted = calibrate(
             [{"score": i / 20, "correct": True, "weight": 1} for i in range(1, 20)], weighted=True
         ).to_dict()

@@ -3,6 +3,16 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- Gate loading now rejects gates whose `calibration_top_prob_quantiles[0]`
+  sits below `1 / len(labels)` (beyond a `1e-9` float tolerance) across all
+  formats (`conformal-gate/1`, `/2`, `/3`), since top-label probabilities
+  cannot fall below `0.5` in score mode or `1/k` with `k` labels in probs
+  mode. The `ValueError` names `calibration_top_prob_quantiles`, and the
+  CLI exits 1 with nothing on stdout. Closes #58.
+
 ## [0.22.18] - 2026-12-17
 
 ### Fixed

@@ -234,8 +234,10 @@ Class-conditional gates save as format `conformal-gate/2`; older
 value is rejected like any other bad gate. The stored
 `calibration_top_prob_mean` must also lie within the range of
 `calibration_top_prob_quantiles`, as any real mean of those top-probs
-does; a hand-edited mean outside it would corrupt the shift check's
-baseline and is rejected on load. Score-mode gates must list
+does, and `calibration_top_prob_quantiles[0]` must be at least
+`1 / len(labels)` (the smallest normalised top-label probability any
+record can produce); a hand-edited value outside those bounds would
+corrupt the shift check's baseline and is rejected on load. Score-mode gates must list
 `labels` as exactly `["correct", "incorrect"]`, the only label set
 score calibration writes; any other list is rejected on load rather
 than letting decide emit a label the gate does not list. A finite

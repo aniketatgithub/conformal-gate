@@ -299,6 +299,15 @@ def _validate_gate_fields(data):
                 f"non-decreasing; entry {index} ({quantiles[index]!r}) is "
                 f"below entry {index - 1} ({quantiles[index - 1]!r})"
             )
+    # In score mode top prob = max(score, 1 - score) >= 0.5 = 1/2; in probs
+    # mode over k labels the normalised top prob is at least 1/k. Any value
+    # below 1 / len(labels) cannot come from calibrate and corrupts check-shift.
+    floor = 1.0 / len(data["labels"])
+    if quantiles[0] < floor - 1e-9:
+        raise ValueError(
+            "gate field 'calibration_top_prob_quantiles' entry 0 must be "
+            f"at least 1/len(labels) ({floor!r}), got {quantiles[0]!r}"
+        )
     if not quantiles[0] - 1e-9 <= mean <= quantiles[-1] + 1e-9:
         # The mean of the calibration top-probs cannot lie outside
         # their own quantile range; outside it is a hand-edit that
