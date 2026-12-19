@@ -59,6 +59,11 @@ def main(argv=None):
     p.add_argument("--input", required=True)
     p.add_argument("--min-coverage", type=float, help="exit 2 if empirical coverage is below this")
     p.add_argument("--max-selective-error", type=float, help="exit 2 if selective error exceeds this")
+    p.add_argument(
+        "--min-per-label-coverage",
+        type=float,
+        help="exit 2 if any label's empirical coverage is below this",
+    )
     p.add_argument("--json", action="store_true")
 
     p = sub.add_parser("check-shift", help="warn if live scores drifted from calibration (exit 2 on warning)")
@@ -134,6 +139,15 @@ def main(argv=None):
             if args.min_coverage is not None and stats["coverage"] < args.min_coverage:
                 print(f"FAIL: coverage {stats['coverage']} < {args.min_coverage}", file=sys.stderr)
                 return 2
+            if args.min_per_label_coverage is not None:
+                for label, info in (stats.get("per_label") or {}).items():
+                    cov = info["coverage"]
+                    if cov < args.min_per_label_coverage:
+                        print(
+                            f"FAIL: per_label[{label!r}].coverage {cov} < {args.min_per_label_coverage}",
+                            file=sys.stderr,
+                        )
+                        return 2
             if (
                 args.max_selective_error is not None
                 and stats["selective_error"] is not None
@@ -144,6 +158,15 @@ def main(argv=None):
                     file=sys.stderr,
                 )
                 return 2
+            if args.min_per_label_coverage is not None:
+                for label, info in (stats.get("per_label") or {}).items():
+                    cov = info["coverage"]
+                    if cov < args.min_per_label_coverage:
+                        print(
+                            f"FAIL: per_label[{label!r}].coverage {cov} < {args.min_per_label_coverage}",
+                            file=sys.stderr,
+                        )
+                        return 2
             return 0
         if args.command == "check-shift":
             result = gate.check_shift(load_records(args.input))
