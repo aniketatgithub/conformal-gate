@@ -285,7 +285,11 @@ When both `mean_prediction_set_size` and `emit_rate` are present,
 `emit_rate <= mean_prediction_set_size <= emit_rate + (1 - emit_rate) * len(labels)`
 within 6-decimal rounding slack, because emitted records always have set
 size 1 and abstained records have set size 0 or at least 2 (at most
-`len(labels)`).
+`len(labels)`). When `n` is present (and below `1_000_000`), `coverage`,
+`emit_rate`, `abstain_rate`, and `marginal_emitted_error` must each match
+an integer count in `[0, n]` rounded to 6 decimals, and
+`mean_prediction_set_size` must match an integer total in
+`[0, n * len(labels)]`.
 
 ## How it works
 

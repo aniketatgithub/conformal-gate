@@ -332,6 +332,24 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                     f"[{round(floor, 6)!r}, {round(ceiling, 6)!r}] "
                     "(emitted records always have set size 1)"
                 )
+    if "n" in stats:
+        n = stats["n"]
+        if 0 < n < 1_000_000:
+            for key in ("coverage", "emit_rate", "abstain_rate", "marginal_emitted_error"):
+                if key in stats and not _has_integer_count(n, n, stats[key]):
+                    raise ValueError(
+                        f"gate field 'calibration_stats' '{key}' "
+                        f"({stats[key]!r}) does not correspond to any integer "
+                        f"count at n={n}"
+                    )
+            if "mean_prediction_set_size" in stats:
+                size = stats["mean_prediction_set_size"]
+                if not _has_integer_count(n, n * len(labels), size):
+                    raise ValueError(
+                        "gate field 'calibration_stats' "
+                        f"'mean_prediction_set_size' ({size!r}) does not "
+                        f"correspond to any integer total at n={n}"
+                    )
     per_label = stats.get("per_label", {})
     if not isinstance(per_label, dict):
         raise ValueError(
@@ -491,6 +509,23 @@ def _validate_calibration_stats(stats, labels, alpha, n_calibration):
                         f"({weighted_selective:.6f}) must match top-level "
                         f"'selective_error' ({stats['selective_error']!r})"
                     )
+
+
+def _has_integer_count(total, max_count, value):
+    """True when an integer count in [0, max_count] rounds to value at 6 decimals.
+
+    For totals >= 1_000_000 more than one integer can share the same 6-decimal
+    value, so return True rather than making a false claim.
+    """
+    if total >= 1_000_000:
+        return True
+    if not total:
+        return value == 0
+    guess = round(total * value)
+    return any(
+        0 <= count <= max_count and round(count / total, 6) == value
+        for count in (guess - 1, guess, guess + 1)
+    )
 
 
 def _count_from_rate(total, rate):
