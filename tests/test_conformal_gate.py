@@ -44,6 +44,28 @@ class QuantileTests(unittest.TestCase):
     def test_empty_calibration_rejected(self):
         with self.assertRaises(ValueError):
             calibrate([])
+        with self.assertRaisesRegex(ValueError, "calibration set is empty"):
+            conformal_quantile([], 0.1)
+
+    def test_invalid_nonconformity_scores_rejected(self):
+        bad_values = (
+            math.nan,
+            math.inf,
+            -math.inf,
+            "a",
+            None,
+            True,
+            False,
+            -0.5,
+            2.0,
+        )
+        for bad in bad_values:
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError) as ctx:
+                    conformal_quantile([bad] * 20, 0.1)
+                msg = str(ctx.exception)
+                self.assertIn("nonconformity scores must be finite and in [0, 1]", msg)
+                self.assertIn(repr(bad), msg)
 
 
 class ScoreModeTests(unittest.TestCase):

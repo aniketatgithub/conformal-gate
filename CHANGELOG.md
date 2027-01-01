@@ -3,6 +3,15 @@
 All notable changes to conformal-gate. Format follows Keep a Changelog;
 versions follow semver over the public API in `conformal_gate/__init__.py`.
 
+## [Unreleased]
+
+### Fixed
+- `conformal_quantile` now rejects non-numeric (including `bool`), `NaN`,
+  infinite, and out-of-`[0, 1]` nonconformity scores with a `ValueError`
+  naming the offending value, matching `weighted_conformal_quantile`.
+  Ordinary score lists, too-small `inf` thresholds, and empty-list errors
+  are unchanged. Closes #86. 1 more test (156 total).
+
 ## [0.22.35] - 2026-12-31
 
 ### Fixed
