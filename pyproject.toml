@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "conformal-gate"
-version = "0.22.34"
+version = "0.22.35"
 description = "Emit/abstain gate for LLM answers and judge verdicts, calibrated by split conformal prediction at your chosen alpha"
 readme = "README.md"
 license = { text = "MIT" }
