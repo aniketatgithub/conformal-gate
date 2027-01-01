@@ -106,6 +106,33 @@ class ProbsModeTests(unittest.TestCase):
         d = self.gate.decide_record({"probs": {"A": 19.0, "B": 1.0}})
         self.assertEqual(d["decision"], "emit")
 
+    def test_unnormalised_finite_scores_round_trip(self):
+        record = {"probs": {1: 3, "B": 1}, "label": 1}
+        self.assertEqual(
+            normalize_record(record), ("probs", {"1": 0.75, "B": 0.25}, "1")
+        )
+        gate = calibrate([record] * 20)
+        self.assertEqual(gate.qhat, 0.25)
+        self.assertEqual(Gate.from_dict(gate.to_dict()).to_dict(), gate.to_dict())
+
+    def test_overflowing_probs_sum_round_trips(self):
+        record = {"probs": {"A": 1e308, "B": 1e308}, "label": "A"}
+        self.assertEqual(normalize_record(record)[1], {"A": 0.5, "B": 0.5})
+        gate = calibrate([record] * 20)
+        self.assertEqual(gate.qhat, 0.5)
+        data = json.loads(json.dumps(gate.to_dict(), allow_nan=False))
+        self.assertEqual(Gate.from_dict(data).to_dict(), gate.to_dict())
+
+    def test_overflowing_probs_sum_preserves_ratios_and_zero(self):
+        scores = {"A": 5e307, "B": 1e308, "C": 5e307, "D": 0.0}
+        _, probs, _ = normalize_record({"probs": scores}, require_label=False)
+        self.assertEqual(probs, {"A": 0.25, "B": 0.5, "C": 0.25, "D": 0.0})
+
+    def test_finite_probs_sum_keeps_direct_division(self):
+        # Scaling by the maximum first would round 1/6 differently.
+        record = {"probs": {"A": 1, "B": 5}, "label": "A"}
+        self.assertEqual(normalize_record(record)[1], {"A": 1 / 6, "B": 5 / 6})
+
     def test_evaluate_metrics_hand_checked(self):
         records = [
             {"probs": {"A": 0.95, "B": 0.05}, "label": "A"},  # emit, right, covered
@@ -134,6 +161,23 @@ class ValidationTests(unittest.TestCase):
         for bad in (-0.1, 1.1, "high", True):
             with self.assertRaises(ValueError):
                 calibrate([{"score": bad, "correct": True}])
+
+    def test_non_finite_probs_rejected(self):
+        for value in (math.inf, -math.inf, math.nan):
+            record = {"probs": {"A": value, "B": 0.1}, "label": "A"}
+            for func, arg in ((normalize_record, record), (calibrate, [record] * 20)):
+                with self.subTest(value=value, func=func.__name__):
+                    with self.assertRaises(ValueError) as ctx:
+                        func(arg)
+                    self.assertIn("'A'", str(ctx.exception))
+                    self.assertIn(repr(value), str(ctx.exception))
+
+    def test_probs_keys_colliding_after_string_conversion_rejected(self):
+        record = {"probs": {1: 0.5, "1": 0.5}, "label": "1"}
+        with self.assertRaisesRegex(ValueError, "'1'"):
+            normalize_record(record)
+        with self.assertRaisesRegex(ValueError, "'1'"):
+            calibrate([record] * 20)
 
     def test_missing_label_rejected(self):
         with self.assertRaises(ValueError):

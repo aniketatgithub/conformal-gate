@@ -78,12 +78,21 @@ def normalize_record(record, *, require_label=True):
                 raise ValueError(
                     f"probs label must be a non-empty, unpadded string, got {key!r}"
                 )
-            if isinstance(v, bool) or not isinstance(v, (int, float)) or math.isnan(v) or v < 0:
-                raise ValueError(f"probs[{k!r}] must be a non-negative number, got {v!r}")
+            if key in probs:
+                raise ValueError(f"duplicate probs label {key!r} after string conversion")
+            if not _is_number(v) or not math.isfinite(v) or v < 0:
+                raise ValueError(
+                    f"probs[{key!r}] must be a finite non-negative number, got {v!r}"
+                )
             probs[key] = float(v)
         total = sum(probs.values())
         if total <= 0:
             raise ValueError("'probs' must not sum to zero")
+        if math.isinf(total):
+            # Rescale only on overflow to preserve rounding for finite sums.
+            scale = max(probs.values())
+            probs = {k: v / scale for k, v in probs.items()}
+            total = sum(probs.values())
         # Tolerate unnormalised scores by normalising; the conformal
         # argument only needs the same transform at calibration and
         # decision time, which this function guarantees.
