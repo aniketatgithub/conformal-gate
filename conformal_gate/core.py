@@ -116,10 +116,21 @@ def conformal_quantile(nonconformity, alpha):
     """Finite-sample corrected quantile; math.inf if n is too small."""
     if not 0.0 < alpha < 1.0:
         raise ValueError(f"alpha must be in (0, 1), got {alpha!r}")
-    scores = sorted(nonconformity)
-    n = len(scores)
-    if n == 0:
+    raw = list(nonconformity)
+    if not raw:
         raise ValueError("calibration set is empty")
+    for s in raw:
+        if (
+            isinstance(s, bool)
+            or not isinstance(s, (int, float))
+            or not math.isfinite(s)
+            or not 0 <= s <= 1
+        ):
+            raise ValueError(
+                f"nonconformity scores must be finite and in [0, 1], got {s!r}"
+            )
+    scores = sorted(raw)
+    n = len(scores)
     rank = math.ceil((n + 1) * (1.0 - alpha))  # 1-based rank
     if rank > n:
         return math.inf
